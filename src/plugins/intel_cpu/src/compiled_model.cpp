@@ -36,6 +36,7 @@
 #include "sub_memory_manager.hpp"
 #include "utils/debug_capabilities.h"
 #include "utils/general_utils.h"
+#include "utils/ov_model_disconnect.hpp"
 #include "utils/graph_serializer/serializer.hpp"
 #include "utils/memory_stats_dump.hpp"
 
@@ -221,6 +222,9 @@ CompiledModel::GraphGuard::Lock CompiledModel::get_graph() const {
 
                 const std::shared_ptr<const ov::Model> model = m_model;
                 graphLock._graph.Init(model, ctx);
+                if (m_graphs.size() == 1 && m_cfg.numSubStreams == 0 && !m_sub_memory_manager) {
+                    disconnect_ov_model(m_model);
+                }
                 graphLock._graph.Activate();
             } catch (...) {
                 exception = std::current_exception();
