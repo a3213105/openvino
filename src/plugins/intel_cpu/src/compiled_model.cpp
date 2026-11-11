@@ -172,6 +172,18 @@ CompiledModel::CompiledModel(const std::shared_ptr<ov::Model>& model,
     }
 }
 
+void CompiledModel::release_source_model() {
+    OPENVINO_ASSERT(!m_graphs.empty() &&
+                        std::all_of(m_graphs.begin(), m_graphs.end(), [](const GraphGuard& graph) {
+                            return graph.IsReady();
+                        }),
+                    "Cannot release the CPU source model before all execution graphs are ready");
+    for (const auto& sub_model : m_sub_compiled_models) {
+        sub_model->release_source_model();
+    }
+    m_model.reset();
+}
+
 CompiledModel::GraphGuard::Lock CompiledModel::get_graph() const {
     int streamId = 0;
     int socketId = 0;
@@ -189,6 +201,8 @@ CompiledModel::GraphGuard::Lock CompiledModel::get_graph() const {
     auto graphLock = GraphGuard::Lock(m_graphs[graph_idx]);
 
     if (!graphLock._graph.IsReady()) {
+        OPENVINO_ASSERT(m_model,
+                        "Cannot rebuild a CPU execution graph after releasing the source model");
         std::exception_ptr exception;
         auto streamsExecutor = std::dynamic_pointer_cast<IStreamsExecutor>(m_task_executor);
         auto makeGraph = [&] {
@@ -406,6 +420,7 @@ ov::Any CompiledModel::get_property(const std::string& name) const {
 }
 
 void CompiledModel::export_model(std::ostream& modelStream) const {
+    OPENVINO_ASSERT(m_model, "CPU model export is unavailable after releasing the source model");
     ModelSerializer serializer(modelStream, m_cfg.cacheEncrypt, m_cfg.m_cache_mode == ov::CacheMode::OPTIMIZE_SIZE);
     serializer << m_model;
 }

@@ -65,6 +65,23 @@ using namespace ov::intel_cpu::node;
 
 namespace ov::intel_cpu {
 
+void Node::selectPrimitiveDescriptorByIndex(int index) {
+    if (index < 0 || static_cast<size_t>(index) >= supportedPrimitiveDescriptors.size()) {
+        selectedPrimitiveDescriptorIndex = -1;
+    } else {
+        if (supportedPrimitiveDescriptors.size() > 1) {
+            std::vector<NodeDesc> selected;
+            selected.reserve(1);
+            selected.emplace_back(std::move(supportedPrimitiveDescriptors[static_cast<size_t>(index)]));
+            supportedPrimitiveDescriptors.swap(selected);
+        }
+        selectedPrimitiveDescriptorIndex = 0;
+    }
+
+    // Each primitive descriptor has its own InPlace status.
+    inplace = InPlaceType::Unknown;
+}
+
 Node::NodesFactory& Node::factory() {
     static NodesFactory factoryInstance;
     return factoryInstance;

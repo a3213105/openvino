@@ -316,7 +316,6 @@ std::shared_ptr<ov::ICompiledModel> Plugin::compile_model(const std::shared_ptr<
                                                           const ov::AnyMap& orig_config) const {
     OV_ITT_SCOPED_TASK(itt::domains::ov_intel_cpu, "Plugin::compile_model");
     CREATE_DEBUG_TIMER(debugLoadTimer);
-
     // verification of supported input
     for (const auto& ii : model->inputs()) {
         auto input_precision = ii.get_element_type();
@@ -338,7 +337,7 @@ std::shared_ptr<ov::ICompiledModel> Plugin::compile_model(const std::shared_ptr<
     }
 
     const auto& config = orig_config;
-    const std::shared_ptr<ov::Model> cloned_model = model->clone();
+    std::shared_ptr<ov::Model> cloned_model = model->clone();
     Config::ModelType modelType = getModelType(model);
     DEBUG_LOG(PrintableModel(*cloned_model, "org_"));
 
@@ -348,22 +347,23 @@ std::shared_ptr<ov::ICompiledModel> Plugin::compile_model(const std::shared_ptr<
     conf.applyRtInfo(cloned_model);
     conf.readProperties(config, modelType);
 
-    Transformations transformations(cloned_model, conf);
+    {
+        Transformations transformations(cloned_model, conf);
 
-    transformations.UpToLpt();
+        transformations.UpToLpt();
 
-    calculate_streams(conf, cloned_model);
+        calculate_streams(conf, cloned_model);
 
-    if (!conf.cacheEncrypt || !conf.cacheDecrypt) {
-        conf.cacheEncrypt = codec_xor_str;
-        conf.cacheDecrypt = codec_xor_str;
+        if (!conf.cacheEncrypt || !conf.cacheDecrypt) {
+            conf.cacheEncrypt = codec_xor_str;
+            conf.cacheDecrypt = codec_xor_str;
+        }
+
+        transformations.PostLpt();
+        transformations.Snippets();
+
+        transformations.CpuSpecificOpSet();
     }
-
-    transformations.PostLpt();
-    transformations.Snippets();
-
-    transformations.CpuSpecificOpSet();
-
     DEBUG_LOG(PrintableModel(*cloned_model, "cpu_"));
 
     OPENVINO_ASSERT(cloned_model->inputs().size() == model->inputs().size() &&
@@ -395,7 +395,10 @@ std::shared_ptr<ov::ICompiledModel> Plugin::compile_model(const std::shared_ptr<
             denormals_as_zero(false);
         }
     }
-    return std::make_shared<CompiledModel>(cloned_model, shared_from_this(), conf, false);
+    auto compiled = std::make_shared<CompiledModel>(cloned_model, shared_from_this(), conf, false);
+    compiled->release_source_model();
+    cloned_model.reset();
+    return compiled;
 }
 
 void Plugin::set_property(const ov::AnyMap& config) {

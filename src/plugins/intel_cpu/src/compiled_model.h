@@ -63,6 +63,8 @@ public:
 
     void release_memory() override;
 
+    void release_source_model();
+
     std::string name() const {
         return m_name;
     }
@@ -71,7 +73,7 @@ private:
     std::shared_ptr<ov::ISyncInferRequest> create_sync_infer_request() const override;
     friend class CompiledModelHolder;
 
-    const std::shared_ptr<ov::Model> m_model;
+    std::shared_ptr<ov::Model> m_model;
     const std::shared_ptr<const ov::IPlugin> m_plugin;
     std::shared_ptr<ov::threading::ITaskExecutor> m_task_executor = nullptr;      //!< Holds a task executor
     std::shared_ptr<ov::threading::ITaskExecutor> m_callback_executor = nullptr;  //!< Holds a callback executor

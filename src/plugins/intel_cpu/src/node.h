@@ -465,17 +465,7 @@ public:
      */
     static MemoryDescPtr getParentOutputMemDesc(const EdgePtr& edge);
 
-    void selectPrimitiveDescriptorByIndex(int index) {
-        if (index < 0 || static_cast<size_t>(index) >= supportedPrimitiveDescriptors.size()) {
-            selectedPrimitiveDescriptorIndex = -1;
-        } else {
-            selectedPrimitiveDescriptorIndex = index;
-        }
-
-        // Each primitive descriptor has its own InPlace status. So after new primitive descriptor selection
-        // we should reset InPlace type to definite new status for node using Node::isInPlace()
-        inplace = InPlaceType::Unknown;
-    }
+    void selectPrimitiveDescriptorByIndex(int index);
 
     virtual std::string getPrimitiveDescriptorType() const;
 
