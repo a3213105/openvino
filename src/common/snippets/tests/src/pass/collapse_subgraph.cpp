@@ -3,12 +3,22 @@
 //
 
 #include <gtest/gtest.h>
+#include <algorithm>
+#include <memory>
+#include <vector>
+
+#include "openvino/op/add.hpp"
+#include "openvino/op/exp.hpp"
+#include "openvino/op/parameter.hpp"
+#include "openvino/op/relu.hpp"
+#include "snippets/op/subgraph.hpp"
 #include <pass/collapse_subgraph.hpp>
 #include <subgraph_simple.hpp>
 #include <subgraph_fq.hpp>
 #include <subgraph_converts.hpp>
 #include "snippets/pass/tokenization.hpp"
 #include "snippets/pass/collapse_subgraph.hpp"
+#include "snippets/utils/tokenization_utils.hpp"
 #include "utils.hpp"
 
 namespace ov {
@@ -78,6 +88,39 @@ TEST_F(CollapseSubgraphTests, smoke_Snippets_ThreeFQFunction) {
     const auto& f = ThreeFQFunction(std::vector<PartialShape>{});
     execute_and_validate_function(*this, f);
 }
+
+class CompletedSubgraphMergeTests : public testing::TestWithParam<bool> {};
+
+TEST_P(CompletedSubgraphMergeTests, KeepsCompletedInputExternal) {
+    const auto parameter = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::Shape{2, 3});
+    const auto completed = ov::snippets::op::Subgraph::wrap_node_as_subgraph(
+        std::make_shared<ov::op::v0::Relu>(parameter));
+    ov::snippets::pass::SetSnippetsSubgraphType(completed, ov::snippets::pass::SnippetsSubgraphType::Completed);
+
+    const ov::Output<ov::Node> branch_input = GetParam() ? completed->output(0) : parameter->output(0);
+    const auto unfinished = ov::snippets::op::Subgraph::wrap_node_as_subgraph(
+        std::make_shared<ov::op::v0::Exp>(branch_input));
+    const auto addition = std::make_shared<ov::op::v1::Add>(unfinished, completed);
+    const auto model = std::make_shared<ov::Model>(ov::OutputVector{addition}, ov::ParameterVector{parameter});
+    ov::snippets::pass::EnumerateNodes().run_on_model(model);
+
+    ASSERT_TRUE(ov::snippets::utils::tokenize_node(addition, ov::snippets::pass::TokenizationConfig(14)));
+    model->validate_nodes_and_infer_types();
+
+    const auto merged = ov::as_type_ptr<ov::snippets::op::Subgraph>(model->get_results()[0]->get_input_node_shared_ptr(0));
+    ASSERT_NE(merged, nullptr);
+    EXPECT_EQ(ov::snippets::pass::GetSnippetsSubgraphType(completed),
+              ov::snippets::pass::SnippetsSubgraphType::Completed);
+    const auto merged_inputs = merged->input_values();
+    EXPECT_NE(std::find_if(merged_inputs.begin(), merged_inputs.end(), [&](const ov::Output<ov::Node>& input) {
+                  return input.get_node_shared_ptr() == completed;
+              }),
+              merged_inputs.end());
+}
+
+INSTANTIATE_TEST_SUITE_P(smoke_Snippets_CompletedSubgraph,
+                         CompletedSubgraphMergeTests,
+                         ::testing::Bool());
 
 }  // namespace snippets
 }  // namespace test

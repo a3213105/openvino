@@ -193,7 +193,7 @@ bool tokenize_node(const std::shared_ptr<ov::Node>& node, const TokenizationConf
            "Cyclic dependency is introduced by the node itself");
     for (const auto& input_value : input_values) {
         auto input_node = input_value.get_node_shared_ptr();
-        if (ov::is_type<op::Subgraph>(input_node) && !cyclicDependencyIsIntoduced(input_node, currentTopoBounds)) {
+        if (clones.count(input_node) != 0U && !cyclicDependencyIsIntoduced(input_node, currentTopoBounds)) {
             auto subgraph = std::static_pointer_cast<op::Subgraph>(input_node);
             if (!input_subgraphs.count(input_node)) {
                 input_subgraphs.insert(input_node);
@@ -244,8 +244,8 @@ bool tokenize_node(const std::shared_ptr<ov::Node>& node, const TokenizationConf
 
                         auto internal = input_body_parameters[i];
                         auto internal_consumers = internal->outputs();
-                        if (auto to_replace_with =
-                                ov::as_type_ptr<op::Subgraph>(subgraph->get_input_node_shared_ptr(i))) {
+                        auto to_replace_with = subgraph->get_input_node_shared_ptr(i);
+                        if (clones.count(to_replace_with) != 0U) {
                             // todo: In principle, we can still attach the node to the subgraph if cyclic dependency is
                             // introduced during ternary merge.
                             //  Need to support.
