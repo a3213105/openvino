@@ -3539,8 +3539,12 @@ void GraphOptimizer::TailNodesPrecisionOptimize(Graph& graph) {
     std::vector<NodePtr> optimizedNodes;
     std::vector<NodePtr> concatConvertfusedNodes;
 
+    std::unordered_set<NodePtr> visitedTailNodes;
     std::function<void(const NodePtr&)> tailNodesPrecisionOptimizeMain;
     tailNodesPrecisionOptimizeMain = [&](const NodePtr& node) -> void {
+        if (!visitedTailNodes.insert(node).second) {
+            return;
+        }
         for (size_t i = 0; i < node->getParentEdges().size(); i++) {
             bool concatConvertfuse = false;
             const auto& parent = node->getParentEdgeAt(i)->getParent();
@@ -3604,6 +3608,7 @@ void GraphOptimizer::TailNodesPrecisionOptimize(Graph& graph) {
         if (output->getOriginalInputPrecisionAtPort(0) == inferPrec) {
             continue;
         }
+        visitedTailNodes.clear();
         tailNodesPrecisionOptimizeMain(output);
     }
 
